@@ -1,3 +1,4 @@
+from AtriAI.brain.history import ConversationHistory
 import requests
 
 ATRI_SYSTEM_PROMPT = """
@@ -24,12 +25,7 @@ class AtriClient:
         self.server_url = "http://127.0.0.1:8080/v1/chat/completions"
 
         # Convo history stuff
-        self.messages = [
-            {
-                "role": "system",
-                "content": ATRI_SYSTEM_PROMPT
-            }
-        ]
+        self.history = ConversationHistory()
 
     def receive_input(self, message):
         self.last_input = message.strip()
@@ -37,32 +33,40 @@ class AtriClient:
         if not self.last_input:
             return None
 
-        self.messages.append({
-            "role": "user",
-            "content": self.last_input
-        })
+        # Save the user's message
+        print(f"[DEBUG] Saving user message: {self.last_input}")
+        self.history.add_message("user", self.last_input)
+
+        # Build the messages sent to the AI
+        messages = [
+            {
+                "role": "system",
+                "content": ATRI_SYSTEM_PROMPT
+            }
+        ]
+
+        # Add previous conversation messages
+        messages.extend(self.history.get_messages())
 
         try:
-            # here we can send the request with the amount of tokens and tempeature 
             response = requests.post(
                 self.server_url,
                 json={
-                    "messages": self.messages,
+                    "messages": messages,
                     "temperature": 0.7,
                     "max_tokens": 512
                 },
                 timeout=120
             )
-            # some actual annoying stuff here that im too goofy to figure out if works (fr though it works)
+
             response.raise_for_status()
             reply = response.json()["choices"][0]["message"]["content"]
-            self.messages.append({
-                "role": "assistant",
-                "content": reply
-            })
+
+            # Save Atris response too
+            self.history.add_message("assistant", reply)
+
             return reply
-        
-        # ERROR HANDLING AAAAA
+
         except requests.RequestException as error:
             print(f"[Atri] Connection error: {error}")
             return None
